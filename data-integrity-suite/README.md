@@ -182,9 +182,6 @@ Custom connectors are configured through your Claude account and shared across a
 
 > **Note:** This method authenticates via SSO and can only connect to your **default DIS workspace**. If you need to target a specific non-default workspace, use Option 2 with credentials from that workspace instead.
 
-> **Regional limitation:** This method only works for the `us-east-1` region (`https://api.cloud.precisely.com/mcp`). For all other regions (`eu-west-1`, `eu-west-2`, `ap-southeast-2`), use [Option 2](#option-2--configure-via-mcp-remote-claude-desktop-only) instead.
-
-
 ### Option 2 — Configure via `mcp-remote` (Claude Desktop only)
 
 Use this approach for service accounts or to connect to a non-default DIS workspace using an API key.
@@ -339,7 +336,7 @@ SHOW PARAMETERS LIKE 'CORTEX%' IN ACCOUNT;
 
 ### Step 1: Create the API Integration
 
-Replace `<OAUTH_CLIENT_SECRET>` with the OAuth client secret Precisely provides for your environment.
+Run as `ACCOUNTADMIN`.
 
 ```sql
 -- Production (us-east-1)
@@ -348,16 +345,34 @@ CREATE API INTEGRATION precisely_dis_mcp_api_integration
   API_ALLOWED_PREFIXES = ('<MCP_SERVER_URL>')
   API_USER_AUTHENTICATION = (
     TYPE = OAUTH2
-    OAUTH_CLIENT_ID = '0oaxc9efzsqT0oQDF4x7'
-    OAUTH_CLIENT_SECRET = '<OAUTH_CLIENT_SECRET>'
+    OAUTH_CLIENT_ID = '0oazwy8y8naCeBGqR4x7'
     OAUTH_AUTHORIZATION_ENDPOINT = 'https://sso.precisely.com/oauth2/ausofsdv2wu3Qs1tw4x7/v1/authorize'
     OAUTH_TOKEN_ENDPOINT = 'https://sso.precisely.com/oauth2/ausofsdv2wu3Qs1tw4x7/v1/token'
-    OAUTH_CLIENT_AUTH_METHOD = CLIENT_SECRET_POST
+    OAUTH_CLIENT_AUTH_METHOD = NONE
     OAUTH_REFRESH_TOKEN_VALIDITY = 86400  -- 24 hours; minimum 3600
     OAUTH_ALLOWED_SCOPES = ('openid', 'email', 'offline_access')
   )
   ENABLED = TRUE;
 ```
+
+No client secret is needed. Each user signs in with their own Precisely account in Step 4.
+
+Check the integration before you go on:
+
+```sql
+DESCRIBE API INTEGRATION precisely_dis_mcp_api_integration;
+```
+
+In the `API_USER_AUTHENTICATION` row, `OAUTH_CLIENT_ID` must be the client ID above, and `OAUTH_ALLOWED_SCOPES` must be `[openid, email, offline_access]`. Without the `email` scope, Snowflake connects but the agent finds no tools.
+
+Do not add `IF NOT EXISTS` to the SQL. If the integration already exists, Snowflake then keeps the old settings. To set it up again, for example to replace an old setup with a client secret, remove both objects first, then run Steps 1 and 2 again:
+
+```sql
+DROP EXTERNAL MCP SERVER IF EXISTS precisely_dis_mcp_server;
+DROP API INTEGRATION IF EXISTS precisely_dis_mcp_api_integration;
+```
+
+In a Snowflake worksheet, **Run** runs only the statement at the cursor. Use **Run all** (the arrow next to Run) to run every statement.
 
 ### Step 2: Create the External MCP Server
 
@@ -384,6 +399,8 @@ CREATE EXTERNAL MCP SERVER precisely_dis_mcp_server
 2. In **Snowflake CoWork**, open the **New chat** panel and click the agent box to the right of **+** and select the agent created in **Step 3**.
 3. Click **+ → Connectors → Connect** next to **PRECISELY_DIS_MCP_SERVER**, the MCP server created in **Step 2**. This redirects to the Precisely SSO login.
 4. After authenticating, the connector shows as connected and the agent can invoke DIS tools automatically.
+
+If the connector shows as connected but the agent finds no tools, the integration is missing the `email` scope. Check it with `DESCRIBE` (Step 1). To fix it, set up Steps 1 and 2 again as described in Step 1, and add the server to the agent again (Step 3). Then click **Disconnect** and **Connect** on the connector, and start a new chat.
 
 ### Step 5: Test the Agent
 
